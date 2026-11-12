@@ -23,6 +23,8 @@ public partial class MainWindow : Window
     private readonly List<ExportRow> _session = new();
     private string _qrFor = "";
     private bool _firewallOk = true;
+    private ReceiverError? _btProblem;
+    private bool _loadingPhones;
 
     private static App A => App.Current;
 
@@ -39,6 +41,10 @@ public partial class MainWindow : Window
         A.Queue.Typed += e => Dispatcher.BeginInvoke(() => AddScan(e));
         // Network addresses change (Wi-Fi switched, cable tethering): the QR code follows.
         System.Net.NetworkInformation.NetworkChange.NetworkAddressChanged += (_, _) => Dispatcher.BeginInvoke(Refresh);
+
+        BtPhones.SelectionChanged += (_, _) => Refresh();
+        // A phone paired in Windows settings meanwhile shows up when the list is opened again.
+        BtPhones.DropDownOpened += async (_, _) => await LoadPairedPhonesAsync();
 
         Loaded += async (_, _) =>
         {
@@ -86,7 +92,7 @@ public partial class MainWindow : Window
         else State(WifiState, "بانتظار جوال", "Muted");
         WifiDetail.Text = wifi.Count > 0 ? Names(wifi.Select(p => p.Name))
             : ips.Count == 0 ? "الحاسوب غير متصل بشبكة"
-            : !_firewallOk ? ReceiverErrors.FirewallBlocked.Message
+            : !_firewallOk ? ReceiverErrors.FirewallBlocked.Text
             : "جوال وحاسوب على الشبكة نفسها";
         FirewallButton.Visibility = A.Listening && !_firewallOk && wifi.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
 
@@ -97,7 +103,7 @@ public partial class MainWindow : Window
             {
                 case Core.CableState.NoAdb:
                     State(CableState, "غير متاح", "Danger");
-                    CableDetail.Text = ReceiverErrors.AdbMissing.Message;
+                    CableDetail.Text = ReceiverErrors.AdbMissing.Text;
                     break;
                 case Core.CableState.NeedsApproval:
                     State(CableState, "بانتظار السماح", "Warn");
@@ -127,11 +133,21 @@ public partial class MainWindow : Window
                 break;
             case BluetoothState.Failed:
                 State(BtState, "يعيد المحاولة", "Warn");
-                BtDetail.Text = ReceiverErrors.BluetoothFailed.Message;
+                BtDetail.Text = ReceiverErrors.BluetoothFailed.Text;
                 break;
             default:
-                State(BtState, "متوقف", "Muted");
-                BtDetail.Text = "الجوال في وضع «بلوتوث إلى الحاسوب»";
+                if (_btProblem is { } problem)
+                {
+                    // No phone in the list: no Bluetooth (RCV-006) or none paired with Windows (RCV-011).
+                    State(BtState, problem == ReceiverErrors.BluetoothUnavailable ? "غير متاح" : "لا جوال",
+                        problem == ReceiverErrors.BluetoothUnavailable ? "Danger" : "Muted");
+                    BtDetail.Text = problem.Text;
+                }
+                else
+                {
+                    State(BtState, "متوقف", "Muted");
+                    BtDetail.Text = "الجوال في وضع «بلوتوث إلى الحاسوب»";
+                }
                 break;
         }
         var on = bt.State != BluetoothState.Off;
@@ -182,13 +198,20 @@ public partial class MainWindow : Window
 
     private async Task LoadPairedPhonesAsync()
     {
-        var phones = await BluetoothLink.PairedPhonesAsync();
-        BtPhones.ItemsSource = phones;
-        var saved = ReceiverSettings.Current.BluetoothPhoneId;
-        BtPhones.SelectedItem = phones.FirstOrDefault(p => p.Id == saved) ?? phones.FirstOrDefault();
-        BtPhones.SelectionChanged += (_, _) => Refresh();
-        if (phones.Count == 0) BtDetail.Text = ReceiverErrors.BluetoothUnavailable.Message;
-        Refresh();
+        if (_loadingPhones) return;
+        _loadingPhones = true;
+        try
+        {
+            var phones = await BluetoothLink.PairedPhonesAsync();
+            var keep = (BtPhones.SelectedItem as PairedPhone)?.Id ?? ReceiverSettings.Current.BluetoothPhoneId;
+            BtPhones.ItemsSource = phones;
+            BtPhones.SelectedItem = phones.FirstOrDefault(p => p.Id == keep) ?? phones.FirstOrDefault();
+            // Kept in a field: Refresh() rewrites the line on every change, so the reason must outlive this call.
+            _btProblem = phones.Count > 0 ? null
+                : await BluetoothLink.RadioOnAsync() ? ReceiverErrors.NoPhonePaired : ReceiverErrors.BluetoothUnavailable;
+            Refresh();
+        }
+        finally { _loadingPhones = false; }
     }
 
     private async void OnBluetoothToggle(object sender, RoutedEventArgs e)

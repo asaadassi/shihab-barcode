@@ -2,6 +2,7 @@ using System.Text;
 using Windows.Devices.Bluetooth;
 using Windows.Devices.Bluetooth.Rfcomm;
 using Windows.Devices.Enumeration;
+using Windows.Devices.Radios;
 using Windows.Networking.Sockets;
 using Windows.Storage.Streams;
 
@@ -47,6 +48,24 @@ internal sealed class BluetoothLink : IAsyncDisposable
         {
             AppLog.Error(ReceiverErrors.BluetoothUnavailable.Code, "bt_list_failed", ex);
             return [];
+        }
+    }
+
+    /// <summary>True when this PC has a Bluetooth radio and it is on (no paired phone is then the reason for an empty
+    /// list, not missing Bluetooth: RCV-011 rather than RCV-006).</summary>
+    public static async Task<bool> RadioOnAsync()
+    {
+        try
+        {
+            var adapter = await BluetoothAdapter.GetDefaultAsync();
+            if (adapter == null) return false;
+            var radio = await adapter.GetRadioAsync();
+            return radio == null || radio.State is RadioState.On or RadioState.Unknown;
+        }
+        catch (Exception ex)
+        {
+            AppLog.Error(ReceiverErrors.BluetoothUnavailable.Code, "bt_radio_failed", ex);
+            return false;
         }
     }
 

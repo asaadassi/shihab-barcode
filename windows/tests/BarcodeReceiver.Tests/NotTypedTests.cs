@@ -84,6 +84,7 @@ public class NotTypedTests
         var codes = typeof(ReceiverErrors).GetFields(BindingFlags.Public | BindingFlags.Static)
             .Select(f => ((ReceiverError)f.GetValue(null)!).Code).ToList();
         Assert.Equal(codes.Count, codes.Distinct().Count());
+        Assert.Contains("RCV-011", codes);
         Assert.Contains("RCV-014", codes);
     }
 

@@ -43,6 +43,9 @@ internal static class ReceiverErrors
     public static readonly ReceiverError FirewallBlocked = new("RCV-010", "No Windows Firewall rule for the listener (the administrator prompt was declined, or netsh failed)",
         "جدار حماية ويندوز يمنع الجوالات من الوصول عبر الواي فاي.", "اضغط «السماح» بجانب الواي فاي ووافق على طلب المسؤول، أو استخدم الكبل.");
 
+    public static readonly ReceiverError NoPhonePaired = new("RCV-011", "Bluetooth is on but no phone is paired with Windows",
+        "لا جوال مقترن بهذا الحاسوب عبر البلوتوث.", "اقرن الجوال من إعدادات ويندوز (البلوتوث والأجهزة)، ثم افتح قائمة الجوالات هنا من جديد.");
+
     public static readonly ReceiverError KeyHeld = new("RCV-012", "Ctrl, Alt, Shift or Win stayed held down for 1.5 s, so the scan was not typed",
         "لم يُكتب الرمز لأن مفتاحاً كان مضغوطاً على لوحة المفاتيح.", "ارفع يدك عن Ctrl وAlt وShift ثم امسح مرة أخرى.");
 
