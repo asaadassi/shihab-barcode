@@ -55,8 +55,18 @@ public partial class MainWindow : Window
             Refresh();
             await LoadPairedPhonesAsync();
             _ = NewsBar.StartAsync(App.Info);
+            // Only once the window is shown (not when started with Windows straight to the tray).
+            WelcomeWindow.ShowOnce(this, App.Info, WelcomeItems, A.FreshInstall);
+            StoreInvite.ShowIfDue(this, App.Info);
         };
     }
+
+    private static readonly WelcomeItem[] WelcomeItems =
+    [
+        new("\uE701", "الواي فاي أو الكبل", "امسح رمز الاقتران بتطبيق باركود على الجوال، فتصل قراءاته مشفّرة عبر الشبكة المحلية أو كبل USB."),
+        new("\uE702", "البلوتوث", "أو اقرن الجوال بهذا الحاسوب من إعدادات ويندوز، ثم اختره هنا."),
+        new("\uE765", "يكتب في النافذة النشطة", "انقر داخل خانة الإدخال في المتصفح أو البرنامج، وكل رمز يُمسح يُكتب فيها كما تكتبه لوحة المفاتيح."),
+    ];
 
     internal void Notice(string text)
     {

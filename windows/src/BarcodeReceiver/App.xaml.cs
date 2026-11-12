@@ -27,6 +27,8 @@ public partial class App : Application
     internal AdbBridge Cable { get; private set; } = null!;
     internal BluetoothLink Bluetooth { get; private set; } = null!;
     internal bool Listening { get; private set; }
+    /// <summary>First start on this computer (no pairing identity yet): the welcome window is shown once.</summary>
+    internal bool FreshInstall { get; private set; }
 
     private SingleInstance? _single;
     private TrayIcon? _tray;
@@ -56,6 +58,7 @@ public partial class App : Application
         if (_single == null) { Shutdown(); return; }
         AppLog.Info("start", new { version = Version, os = Environment.OSVersion.VersionString });
 
+        FreshInstall = !File.Exists(AppPaths.Identity);
         Identity = ReceiverIdentity.LoadOrCreate(out var renewed);
         Queue = new TypingQueue(() => ReceiverSettings.Current.KeyDelayMs);
         Server = new LinkServer(() => Identity, () => Environment.MachineName, Queue);
