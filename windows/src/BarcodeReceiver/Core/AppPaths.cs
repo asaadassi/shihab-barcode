@@ -20,7 +20,12 @@ internal static class LinkConfig
     public const int LastPort = 5879;
     public const int MaxScanLength = 4096;
     public const int MaxLineBytes = 16 * 1024;
+    /// <summary>Phones connected at once, past the pairing key.</summary>
     public const int MaxPhones = 16;
+    /// <summary>Connections still in the TLS handshake or before the pairing key (each ends within HandshakeTimeout).</summary>
+    public const int MaxHandshakes = 64;
+    /// <summary>The automatic update check waits until no scan has arrived for this long (its window takes the focus).</summary>
+    public static readonly TimeSpan UpdateQuietTime = TimeSpan.FromMinutes(10);
     public static readonly TimeSpan HandshakeTimeout = TimeSpan.FromSeconds(10);
     public static readonly TimeSpan IdleTimeout = TimeSpan.FromSeconds(45);
     public static readonly TimeSpan AdbPollInterval = TimeSpan.FromSeconds(4);

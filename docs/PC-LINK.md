@@ -67,7 +67,7 @@ UTF-8 lines ending in `\n`, both directions. Free text is base64url (no padding)
 | phone | `HELLO 1 <key> <phone id> <phone name b64>` | first line; `phone id` is random per install (hex, at most 64 characters); the receiver answers `OK <PC name b64>`, or `ERR AUTH` and closes |
 | phone | `SCAN <id> <text b64>` | a scan, already with its suffix (Enter is `\n`, Tab `\t`); `id` is a number |
 | PC | `ACK <id>` | typed; the phone counts it as delivered |
-| PC | `ERR <id> <code>` | not typed (`BUSY`: another app holds the input; `TOO_LONG`: over 4096 characters) |
+| PC | `ERR <id> <code>` | not typed (`BUSY`: Ctrl, Alt, Shift or Win held down; `BLOCKED`: Windows refused the keys; `OWN_WINDOW`: the receiver's own window was in front; `FOCUS_CHANGED`: another window came to the front while typing, the rest was not typed; `TOO_LONG`: over 4096 characters). The phone buzzes and shows BCD-006 |
 | phone | `PING` | every 15 s; the receiver answers `PONG`, and closes a link silent for 45 s |
 
 A scan that gets no `ACK` within 8 s is sent again after reconnecting (same `id`: the receiver ignores an `id` it
@@ -77,7 +77,9 @@ has already typed from that phone).
 
 The phone is the SPP server (UUID `00001101-0000-1000-8000-00805F9B34FB`), the receiver connects to a phone the
 user picked among the paired ones. The phone writes each scan as UTF-8 text ending with its suffix (`\n` for Enter);
-the receiver types it as received. No key: Bluetooth pairing in Windows is the trust.
+the receiver types it as received. No key: Bluetooth pairing in Windows is the trust. There is no answer on this
+link: a scan the receiver could not type (or over 4096 characters, which is dropped whole) is reported on the PC only,
+in the list, the notice and a tray balloon.
 
 ## Typing
 

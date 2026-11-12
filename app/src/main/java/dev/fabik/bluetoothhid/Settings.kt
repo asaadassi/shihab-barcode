@@ -45,6 +45,7 @@ import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.LibraryAdd
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.PhonelinkSetup
+import androidx.compose.material.icons.filled.Pin
 import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material.icons.filled.Save
@@ -515,6 +516,15 @@ internal fun buildScannerSettings(
             valueStrings = strings.array(R.array.code_types_values),
             icon = Icons.Default.QrCode2,
             preference = PreferenceStore.CODE_TYPES
+        )
+    }
+
+    add {
+        SwitchPreference(
+            title = strings[R.string.shihab_student_numbers_only],
+            desc = strings[R.string.shihab_student_numbers_only_desc],
+            icon = Icons.Default.Pin,
+            preference = PreferenceStore.STUDENT_NUMBERS_ONLY
         )
     }
 

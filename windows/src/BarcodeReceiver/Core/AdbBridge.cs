@@ -94,7 +94,7 @@ internal sealed class AdbBridge : IAsyncDisposable
         if (changed) Changed?.Invoke();
     }
 
-    private async Task<(bool ok, string output)> RunAsync(string args, int timeoutMs)
+    private async Task<(bool ok, string output)> RunAsync(string args, int timeoutMs, bool afterStop = false)
     {
         var exe = AdbPath;
         if (exe == null) return (false, "");
@@ -120,7 +120,7 @@ internal sealed class AdbBridge : IAsyncDisposable
             AppLog.Error(ReceiverErrors.AdbMissing.Code, "adb_start_failed", ex);
             return (false, "");
         }
-        using var cts = CancellationTokenSource.CreateLinkedTokenSource(_stop.Token);
+        using var cts = afterStop ? new CancellationTokenSource() : CancellationTokenSource.CreateLinkedTokenSource(_stop.Token);
         cts.CancelAfter(timeoutMs);
         try { await exited.Task.WaitAsync(cts.Token); }
         catch (OperationCanceledException)
@@ -133,6 +133,31 @@ internal sealed class AdbBridge : IAsyncDisposable
         lock (sb) return (p.ExitCode == 0, sb.ToString());
     }
 
+    /// <summary>
+    /// The adb server our bundled adb.exe started keeps running after the app exits (it holds adb\adb.exe, so an
+    /// update can't replace it, and it stays in the background): stopped on exit. A server started by another adb
+    /// (Android Studio, the SDK) is left alone, since the developer may be using it.
+    /// </summary>
+    private static bool OwnServerRunning(string ourAdb)
+    {
+        foreach (var p in Process.GetProcessesByName("adb"))
+        {
+            using (p)
+            {
+                try
+                {
+                    if (string.Equals(p.MainModule?.FileName, ourAdb, StringComparison.OrdinalIgnoreCase)) return true;
+                }
+                catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException)
+                {
+                    // Another user's or an elevated adb (its path can't be read): not ours, left running.
+                    AppLog.Info("adb_other_server", new { error = ex.GetType().Name });
+                }
+            }
+        }
+        return false;
+    }
+
     public async ValueTask DisposeAsync()
     {
         _stop.Cancel();
@@ -140,6 +165,11 @@ internal sealed class AdbBridge : IAsyncDisposable
         {
             try { await _loop; }
             catch (OperationCanceledException) { /* closing */ }
+            if (AdbPath is { } adb && OwnServerRunning(adb))
+            {
+                var (stopped, _) = await RunAsync("kill-server", 3000, afterStop: true);
+                AppLog.Info("adb_server_stopped", new { ok = stopped });
+            }
         }
         _stop.Dispose();
     }

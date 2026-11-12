@@ -42,4 +42,27 @@ internal static class ReceiverErrors
 
     public static readonly ReceiverError FirewallBlocked = new("RCV-010", "No Windows Firewall rule for the listener (the administrator prompt was declined, or netsh failed)",
         "جدار حماية ويندوز يمنع الجوالات من الوصول عبر الواي فاي.", "اضغط «السماح» بجانب الواي فاي ووافق على طلب المسؤول، أو استخدم الكبل.");
+
+    public static readonly ReceiverError NoPhonePaired = new("RCV-011", "Bluetooth is on but no phone is paired with Windows",
+        "لا جوال مقترن بهذا الحاسوب عبر البلوتوث.", "اقرن الجوال من إعدادات ويندوز (البلوتوث والأجهزة)، ثم افتح قائمة الجوالات هنا من جديد.");
+
+    public static readonly ReceiverError KeyHeld = new("RCV-012", "Ctrl, Alt, Shift or Win stayed held down for 1.5 s, so the scan was not typed",
+        "لم يُكتب الرمز لأن مفتاحاً كان مضغوطاً على لوحة المفاتيح.", "ارفع يدك عن Ctrl وAlt وShift ثم امسح مرة أخرى.");
+
+    public static readonly ReceiverError OwnWindow = new("RCV-013", "A window of Barcode Receiver itself was in front: scans are never typed into it",
+        "لم يُكتب الرمز لأن نافذة باركود نفسها في المقدمة.", "انقر داخل خانة الإدخال في البرنامج أو المتصفح، ثم امسح مرة أخرى.");
+
+    public static readonly ReceiverError FocusChanged = new("RCV-014", "The active window changed while the scan was being typed: the rest was not typed",
+        "تغيّرت النافذة النشطة أثناء كتابة الرمز فلم يكتمل.", "احذف ما كُتب منه في الخانة، ثم انقر داخلها وامسح مرة أخرى.");
+
+    /// <summary>Why a scan was not typed, for the notice, the tray balloon and the log; null when it was typed.</summary>
+    public static ReceiverError? Of(TypeResult result) => result switch
+    {
+        TypeResult.Typed => null,
+        TypeResult.Busy => KeyHeld,
+        TypeResult.OwnWindow => OwnWindow,
+        TypeResult.FocusChanged => FocusChanged,
+        TypeResult.TooLong => ScanTooLong,
+        _ => TypingBlocked,
+    };
 }

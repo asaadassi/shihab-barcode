@@ -285,7 +285,8 @@ fun CameraPreviewPreferences(viewModel: CameraViewModel) {
         PreferenceStore.TEMPLATE_TEXT,
         PreferenceStore.DIRECT_APPLY_TEMPLATE,
         PreferenceStore.RAPID_SCAN,
-        PreferenceStore.ALLOW_DUPLICATES
+        PreferenceStore.ALLOW_DUPLICATES,
+        PreferenceStore.STUDENT_NUMBERS_ONLY
     )
 
     scanner?.let {
@@ -316,7 +317,8 @@ fun CameraPreviewPreferences(viewModel: CameraViewModel) {
                 PreferenceStore.AUTO_SEND.extract(it),
                 if (directApplyTemplate) PreferenceStore.TEMPLATE_TEXT.extract(it) else null,
                 PreferenceStore.RAPID_SCAN.extract(it),
-                PreferenceStore.ALLOW_DUPLICATES.extract(it)
+                PreferenceStore.ALLOW_DUPLICATES.extract(it),
+                PreferenceStore.STUDENT_NUMBERS_ONLY.extract(it)
             )
         }
     }

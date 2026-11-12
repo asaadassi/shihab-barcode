@@ -65,6 +65,7 @@ import dev.fabik.bluetoothhid.utils.ScanResolution
 import dev.fabik.bluetoothhid.utils.TemplateProcessor
 import dev.fabik.bluetoothhid.utils.TextMode
 import dev.fabik.bluetoothhid.shihab.PcLink
+import dev.fabik.bluetoothhid.shihab.StudentNumber
 import dev.fabik.bluetoothhid.utils.ZXingAnalyzer
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.awaitCancellation
@@ -485,6 +486,8 @@ class CameraViewModel : ViewModel() {
     private var _rapidScan: Boolean = false
     @Volatile
     private var _allowDuplicates: Boolean = true
+    @Volatile
+    private var _studentNumbersOnly: Boolean = true
 
     fun updateScanParameters(
         fullyInside: Boolean,
@@ -503,9 +506,11 @@ class CameraViewModel : ViewModel() {
         directApplyTemplate: String?,
         rapidScan: Boolean,
         allowDuplicates: Boolean,
+        studentNumbersOnly: Boolean,
     ) {
         _rapidScan = rapidScan
         _allowDuplicates = allowDuplicates
+        _studentNumbersOnly = studentNumbersOnly
         // Rapid mode reads every frame, whatever the scan frequency setting says
         _scanDelay = if (rapidScan) 0 else frequency.delayMs
         barcodeAnalyzer?.scanDelay = _scanDelay
@@ -680,6 +685,9 @@ class CameraViewModel : ViewModel() {
             }
         }.filter {
             _scanRegex?.matches(it.value ?: return@filter true) != false
+        }.filter {
+            // Shihab: a QR code that is not a student number (a link, a Wi-Fi code) is never sent to the sabr form
+            !_studentNumbersOnly || StudentNumber.accepts(it.value)
         }
 
         // Always expose all detected barcodes for visual overlay and picker

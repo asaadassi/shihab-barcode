@@ -25,7 +25,8 @@ internal sealed class LinkServer : IAsyncDisposable
     private readonly Dictionary<Guid, PhoneLink> _phones = new();
     private TcpListener? _listener;
     private Task? _accept;
-    private int _active;
+    private int _connecting;   // TCP accepted, pairing key not checked yet
+    private int _phonesIn;     // past the pairing key
 
     public int Port { get; private set; }
 
@@ -81,17 +82,15 @@ internal sealed class LinkServer : IAsyncDisposable
                 AppLog.Warn("accept_failed", new { error = ex.Message });
                 continue;
             }
-            if (Interlocked.Increment(ref _active) > LinkConfig.MaxPhones)
+            // Only connections still in the handshake count here (each ends within HandshakeTimeout): idle sockets
+            // from any device on the network can't take the places of paired phones, which have their own limit.
+            if (Interlocked.Increment(ref _connecting) > LinkConfig.MaxHandshakes)
             {
-                Interlocked.Decrement(ref _active);
+                Interlocked.Decrement(ref _connecting);
                 client.Dispose();
                 continue;
             }
-            _ = Task.Run(async () =>
-            {
-                try { await ServeAsync(client); }
-                finally { Interlocked.Decrement(ref _active); }
-            });
+            _ = Task.Run(() => ServeAsync(client));
         }
     }
 
@@ -100,6 +99,8 @@ internal sealed class LinkServer : IAsyncDisposable
         var key = Guid.NewGuid();
         var remote = (client.Client.RemoteEndPoint as IPEndPoint)?.Address;
         var via = remote != null && IPAddress.IsLoopback(remote) ? LinkKind.Cable : LinkKind.Wifi;
+        var connecting = true;
+        var counted = false;
         try
         {
             using var _ = client;
@@ -126,6 +127,15 @@ internal sealed class LinkServer : IAsyncDisposable
                 WrongKey?.Invoke();
                 return;
             }
+            Interlocked.Decrement(ref _connecting);
+            connecting = false;
+            if (Interlocked.Increment(ref _phonesIn) > LinkConfig.MaxPhones)
+            {
+                Interlocked.Decrement(ref _phonesIn);
+                AppLog.Warn("too_many_phones", new { max = LinkConfig.MaxPhones, via = via.ToString() });
+                return;
+            }
+            counted = true;
             await WriteAsync(ssl, LinkMessage.Ok(_pcName()));
             var name = hello.PhoneName.Length > 0 ? hello.PhoneName : "جوال";
             lock (_phones) _phones[key] = new PhoneLink(hello.PhoneId, name, via, DateTime.Now);
@@ -143,14 +153,16 @@ internal sealed class LinkServer : IAsyncDisposable
                         break;
                     case LinkMessage.Scan scan when scan.Text.Length > LinkConfig.MaxScanLength:
                         AppLog.Warn("scan_too_long", new { code = ReceiverErrors.ScanTooLong.Code, scan.Text.Length });
-                        await WriteAsync(ssl, LinkMessage.Error(scan.Id, "TOO_LONG"));
+                        if (_seen.Add(hello.PhoneId, scan.Id))
+                            _queue.Report(ScanSplitter.Preview(scan.Text), name, via, TypeResult.TooLong);
+                        await WriteAsync(ssl, LinkMessage.Error(scan.Id, LinkMessage.ErrorCode(TypeResult.TooLong)));
                         break;
                     case LinkMessage.Scan scan:
                         // A resend after a reconnect: already typed, only confirm it.
                         if (!_seen.Add(hello.PhoneId, scan.Id)) { await WriteAsync(ssl, LinkMessage.Ack(scan.Id)); break; }
                         var r = await _queue.TypeAsync(scan.Text, name, via, _stop.Token);
                         await WriteAsync(ssl, r == TypeResult.Typed ? LinkMessage.Ack(scan.Id)
-                            : LinkMessage.Error(scan.Id, r == TypeResult.Busy ? "BUSY" : "BLOCKED"));
+                            : LinkMessage.Error(scan.Id, LinkMessage.ErrorCode(r)));
                         break;
                     default:
                         return;   // not our protocol
@@ -165,6 +177,8 @@ internal sealed class LinkServer : IAsyncDisposable
         }
         finally
         {
+            if (connecting) Interlocked.Decrement(ref _connecting);
+            if (counted) Interlocked.Decrement(ref _phonesIn);
             bool removed;
             lock (_phones) removed = _phones.Remove(key);
             if (removed) PhonesChanged?.Invoke();
