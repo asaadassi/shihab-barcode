@@ -4,8 +4,14 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.os.VibrationEffect
+import android.os.Vibrator
+import android.os.VibratorManager
 import android.provider.Settings
 import android.util.Base64
+import android.widget.Toast
 import app.shihab.shared.diag.ShihabLog
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -223,7 +229,10 @@ class PcLink(private val context: Context, private val scope: CoroutineScope) {
                     "ACK", "ERR" -> {
                         val id = parts.getOrNull(1)?.toLongOrNull() ?: continue
                         synchronized(pending) { pending.removeAll { it.id == id } }
-                        if (parts[0] == "ERR") ShihabLog.error(BarcodeErrors.PC_NOT_TYPED.code, "pc: ${parts.getOrNull(2)}")
+                        if (parts[0] == "ERR") {
+                            ShihabLog.error(BarcodeErrors.PC_NOT_TYPED.code, "pc: ${parts.getOrNull(2)}")
+                            alertNotTyped()
+                        }
                     }
                 }
             }
@@ -233,6 +242,28 @@ class PcLink(private val context: Context, private val scope: CoroutineScope) {
             pinger.cancel()
             closeSocket()
             _state.value = State.Connecting(p.pcName)
+        }
+    }
+
+    @Volatile private var lastNotTypedToast = 0L
+
+    /**
+     * The PC got the scan but did not type it (BUSY, BLOCKED, TOO_LONG): the person scanning must know, or the student
+     * is taken as recorded. A buzz for every such scan, and the BCD-006 message (at most one every few seconds while
+     * scanning fast).
+     */
+    private fun alertNotTyped() {
+        runCatching {
+            val vibrator = if (Build.VERSION.SDK_INT >= 31) context.getSystemService(VibratorManager::class.java)?.defaultVibrator
+            else context.getSystemService(Vibrator::class.java)
+            if (vibrator?.hasVibrator() == true)
+                vibrator.vibrate(VibrationEffect.createWaveform(longArrayOf(0, 150, 120, 150, 120, 400), -1))
+        }.onFailure { ShihabLog.info("pc_not_typed_vibrate_failed", mapOf("error" to it.javaClass.simpleName)) }
+        val now = System.currentTimeMillis()
+        if (now - lastNotTypedToast < NOT_TYPED_TOAST_GAP_MS) return
+        lastNotTypedToast = now
+        Handler(Looper.getMainLooper()).post {
+            Toast.makeText(context, BarcodeErrors.text(context, BarcodeErrors.PC_NOT_TYPED), Toast.LENGTH_LONG).show()
         }
     }
 
@@ -306,6 +337,7 @@ class PcLink(private val context: Context, private val scope: CoroutineScope) {
         private const val PING_MS = 15_000L
         private const val ACK_TIMEOUT_MS = 8_000L
         private const val MAX_PENDING = 200
+        private const val NOT_TYPED_TOAST_GAP_MS = 3_500L
 
         fun b64(s: String): String =
             Base64.encodeToString(s.toByteArray(Charsets.UTF_8), Base64.URL_SAFE or Base64.NO_PADDING or Base64.NO_WRAP)
