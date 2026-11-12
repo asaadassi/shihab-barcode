@@ -1,19 +1,23 @@
-<?xml version="1.0" encoding="utf-8"?><!--
-   Sample data extraction rules file; uncomment and customize as necessary.
-   See https://developer.android.com/about/versions/12/backup-restore#xml-changes
-   for details.
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+   Backup and device-to-device transfer on Android 12+ (see backup_rules.xml for older versions).
+   Shihab: settings go with the phone; kept out of both are the scan history (student numbers), the PC pairing key
+   and install id (pclink.xml), the anonymous statistics install id and the error logs. A new phone pairs with the
+   PC again by scanning its code.
 -->
 <data-extraction-rules>
     <cloud-backup>
-        <!-- TODO: Use <include> and <exclude> to control what is backed up.
-        <include .../>
-        <exclude .../>
-        -->
+        <exclude domain="file" path="history.csv" />
+        <exclude domain="file" path="logs" />
+        <exclude domain="file" path="crashed.flag" />
+        <exclude domain="sharedpref" path="pclink.xml" />
+        <exclude domain="sharedpref" path="shihab_stats.xml" />
     </cloud-backup>
-    <!--
     <device-transfer>
-        <include .../>
-        <exclude .../>
+        <exclude domain="file" path="history.csv" />
+        <exclude domain="file" path="logs" />
+        <exclude domain="file" path="crashed.flag" />
+        <exclude domain="sharedpref" path="pclink.xml" />
+        <exclude domain="sharedpref" path="shihab_stats.xml" />
     </device-transfer>
-    -->
 </data-extraction-rules>
