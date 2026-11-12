@@ -59,6 +59,16 @@ internal abstract record LinkMessage
     public static string Ok(string pcName) => "OK " + Base64Url.Encode(Encoding.UTF8.GetBytes(pcName));
     public static string Ack(long id) => "ACK " + id;
     public static string Error(long id, string code) => $"ERR {id} {code}";
+
+    /// <summary>Why a scan was not typed, as sent to the phone (docs\PC-LINK.md, "Messages").</summary>
+    public static string ErrorCode(TypeResult r) => r switch
+    {
+        TypeResult.Busy => "BUSY",
+        TypeResult.OwnWindow => "OWN_WINDOW",
+        TypeResult.FocusChanged => "FOCUS_CHANGED",
+        TypeResult.TooLong => "TOO_LONG",
+        _ => "BLOCKED",
+    };
 }
 
 /// <summary>The last scan ids a phone sent, so a scan resent after a reconnect is typed once only.</summary>

@@ -9,12 +9,28 @@ internal readonly record struct KeyStroke(ushort Vk, bool Shift, char Unicode)
     public bool IsUnicode => Vk == 0;
 }
 
-internal enum TypeResult { Typed, Busy, Blocked }
+/// <summary>How a scan ended: typed, or why not (each has its RCV code through <see cref="ReceiverErrors.Of"/>).</summary>
+internal enum TypeResult
+{
+    Typed,
+    /// <summary>Ctrl, Alt, Shift or Win stayed held down (RCV-012).</summary>
+    Busy,
+    /// <summary>Windows refused the keys, or no window has the focus (RCV-003).</summary>
+    Blocked,
+    /// <summary>A window of the receiver itself was in front (RCV-013).</summary>
+    OwnWindow,
+    /// <summary>The active window changed while typing: the rest was not typed (RCV-014).</summary>
+    FocusChanged,
+    /// <summary>Over 4096 characters, never typed (RCV-008).</summary>
+    TooLong,
+}
 
 /// <summary>
 /// Types text into the active window with SendInput, as a keyboard would: each character becomes the key the
 /// foreground window's keyboard layout uses for it (VkKeyScanEx), so web pages see real digit keys; Enter for "\n",
 /// Tab for "\t"; a Unicode event for characters the layout lacks.
+/// The target is the window in front when typing starts: never one of the receiver's own windows (Enter would press
+/// Export, or start an update), and typing stops if another window comes to the front meanwhile.
 /// </summary>
 internal static class KeyTyper
 {
@@ -59,10 +75,15 @@ internal static class KeyTyper
             Thread.Sleep(30);
         }
 
-        var hkl = GetKeyboardLayout(GetWindowThreadProcessId(GetForegroundWindow(), out _));
+        var target = GetForegroundWindow();
+        var thread = GetWindowThreadProcessId(target, out var pid);
+        if (CheckTarget(target, pid, (uint)Environment.ProcessId) is { } refused) return refused;
+
+        var hkl = GetKeyboardLayout(thread);
         var plan = Plan(text, c => VkKeyScanEx(c, hkl));
         foreach (var k in plan)
         {
+            if (GetForegroundWindow() != target) return TypeResult.FocusChanged;
             var inputs = new List<INPUT>(4);
             if (k.IsUnicode)
             {
@@ -81,6 +102,14 @@ internal static class KeyTyper
             if (keyDelayMs > 0) Thread.Sleep(keyDelayMs);
         }
         return TypeResult.Typed;
+    }
+
+    /// <summary>Null when the window in front may be typed into; why not otherwise. Pure, for tests.</summary>
+    public static TypeResult? CheckTarget(IntPtr window, uint windowProcessId, uint ownProcessId)
+    {
+        if (window == IntPtr.Zero) return TypeResult.Blocked;   // nothing has the focus (desktop locked, switching)
+        if (windowProcessId == ownProcessId) return TypeResult.OwnWindow;
+        return null;
     }
 
     private static bool ModifierHeld() =>

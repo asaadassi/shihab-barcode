@@ -74,6 +74,10 @@ public partial class App : Application
             _ = Bluetooth.StartAsync(new PairedPhone(id, ReceiverSettings.Current.BluetoothPhoneName ?? ""));
 
         _tray = new TrayIcon(Info, "pack://application:,,,/Assets/app.ico", ShowMain, TrayItems);
+        Queue.Typed += e =>
+        {
+            if (ReceiverErrors.Of(e.Result) is { } error) Dispatcher.BeginInvoke(() => NotTyped(error));
+        };
 
         _updater = new Updater(new UpdateOptions
         {
@@ -86,6 +90,13 @@ public partial class App : Application
         var later = new DispatcherTimer { Interval = TimeSpan.FromSeconds(30) };
         later.Tick += async (_, _) =>
         {
+            // Phones are scanning: the update window would take the focus from the page being typed into.
+            if (DateTime.UtcNow - Queue.LastScanAt < LinkConfig.UpdateQuietTime)
+            {
+                later.Interval = TimeSpan.FromMinutes(5);
+                AppLog.Info("update_check_deferred");
+                return;
+            }
             later.Interval = TimeSpan.FromHours(6);
             await CheckUpdatesAsync(manual: false);
         };
@@ -119,6 +130,16 @@ public partial class App : Application
         if (!w.IsVisible) w.Show();
         if (w.WindowState == WindowState.Minimized) w.WindowState = WindowState.Normal;
         w.Activate();
+    }
+
+    /// <summary>
+    /// A scan was not typed (RCV-003, 008, 012 to 014). The window lists it with a notice, but while it is hidden in the
+    /// tray or behind the page being typed into nobody sees that: a balloon from the tray icon says it.
+    /// </summary>
+    private void NotTyped(ReceiverError error)
+    {
+        if (MainWindow is { IsVisible: true, IsActive: true }) return;
+        _tray?.Balloon(error.Text);
     }
 
     /// <summary>Closing the window keeps the receiver in the tray; said once per run.</summary>

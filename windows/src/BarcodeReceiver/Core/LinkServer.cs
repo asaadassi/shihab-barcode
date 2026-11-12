@@ -143,14 +143,16 @@ internal sealed class LinkServer : IAsyncDisposable
                         break;
                     case LinkMessage.Scan scan when scan.Text.Length > LinkConfig.MaxScanLength:
                         AppLog.Warn("scan_too_long", new { code = ReceiverErrors.ScanTooLong.Code, scan.Text.Length });
-                        await WriteAsync(ssl, LinkMessage.Error(scan.Id, "TOO_LONG"));
+                        if (_seen.Add(hello.PhoneId, scan.Id))
+                            _queue.Report(ScanSplitter.Preview(scan.Text), name, via, TypeResult.TooLong);
+                        await WriteAsync(ssl, LinkMessage.Error(scan.Id, LinkMessage.ErrorCode(TypeResult.TooLong)));
                         break;
                     case LinkMessage.Scan scan:
                         // A resend after a reconnect: already typed, only confirm it.
                         if (!_seen.Add(hello.PhoneId, scan.Id)) { await WriteAsync(ssl, LinkMessage.Ack(scan.Id)); break; }
                         var r = await _queue.TypeAsync(scan.Text, name, via, _stop.Token);
                         await WriteAsync(ssl, r == TypeResult.Typed ? LinkMessage.Ack(scan.Id)
-                            : LinkMessage.Error(scan.Id, r == TypeResult.Busy ? "BUSY" : "BLOCKED"));
+                            : LinkMessage.Error(scan.Id, LinkMessage.ErrorCode(r)));
                         break;
                     default:
                         return;   // not our protocol

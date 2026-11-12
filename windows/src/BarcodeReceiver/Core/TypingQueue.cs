@@ -24,8 +24,13 @@ internal sealed class TypingQueue : IAsyncDisposable
     private readonly Func<int> _keyDelay;
     private readonly Task _worker;
 
-    /// <summary>Raised on the typing thread after each scan.</summary>
+    private long _lastScanTicks;
+
+    /// <summary>Raised on the typing thread after each scan (or on the caller's thread for <see cref="Report"/>).</summary>
     public event Action<ScanEntry>? Typed;
+
+    /// <summary>When the last scan arrived, from any link (UTC; MinValue before the first one).</summary>
+    public DateTime LastScanAt => new(Interlocked.Read(ref _lastScanTicks), DateTimeKind.Utc);
 
     public TypingQueue(Func<int> keyDelayMs)
     {
@@ -35,6 +40,7 @@ internal sealed class TypingQueue : IAsyncDisposable
 
     public async Task<TypeResult> TypeAsync(string text, string phone, LinkKind via, CancellationToken ct = default)
     {
+        Interlocked.Exchange(ref _lastScanTicks, DateTime.UtcNow.Ticks);
         var job = new Job(text, phone, via, new TaskCompletionSource<TypeResult>(TaskCreationOptions.RunContinuationsAsynchronously));
         await _jobs.Writer.WriteAsync(job, ct);
         return await job.Done.Task.WaitAsync(ct);
@@ -51,11 +57,24 @@ internal sealed class TypingQueue : IAsyncDisposable
                 AppLog.Error(ReceiverErrors.TypingBlocked.Code, "type_failed", ex);
                 r = TypeResult.Blocked;
             }
-            if (r == TypeResult.Blocked) AppLog.Warn("type_blocked", new { code = ReceiverErrors.TypingBlocked.Code, via = job.Via.ToString() });
+            if (ReceiverErrors.Of(r) is { } error)
+                AppLog.Warn("type_refused", new { code = error.Code, result = r.ToString(), via = job.Via.ToString() });
             job.Done.TrySetResult(r);
-            try { Typed?.Invoke(new ScanEntry(DateTime.Now, job.Text, job.Phone, job.Via, r)); }
-            catch (Exception ex) { AppLog.Error("CMN-001", "typed_event_failed", ex); }
+            Raise(new ScanEntry(DateTime.Now, job.Text, job.Phone, job.Via, r));
         }
+    }
+
+    /// <summary>A scan refused before typing (too long): listed and reported like the others, never typed.</summary>
+    public void Report(string text, string phone, LinkKind via, TypeResult result)
+    {
+        Interlocked.Exchange(ref _lastScanTicks, DateTime.UtcNow.Ticks);
+        Raise(new ScanEntry(DateTime.Now, text, phone, via, result));
+    }
+
+    private void Raise(ScanEntry entry)
+    {
+        try { Typed?.Invoke(entry); }
+        catch (Exception ex) { AppLog.Error("CMN-001", "typed_event_failed", ex); }
     }
 
     public async ValueTask DisposeAsync()

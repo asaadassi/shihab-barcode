@@ -157,22 +157,28 @@ public partial class MainWindow : Window
         var brush = (Brush)FindResource(ok ? "Ok" : "Warn");
         var time = e.At.ToString("HH:mm:ss", CultureInfo.InvariantCulture);
         var phone = "⁦" + e.Phone + "⁩";
-        var from = ok ? $"{via} · {phone}" : $"{via} · {phone} · {(e.Result == TypeResult.Busy ? "لم يُكتب: مفتاح مضغوط" : "لم يُكتب")}";
+        var status = StatusText(e.Result);
+        var from = ok ? $"{via} · {phone}" : $"{via} · {phone} · {status}";
         _rows.Insert(0, new ScanRow(code, from, time, ok ? "" : "", brush, $"{code}، {from}، {time}"));
         while (_rows.Count > LinkConfig.RecentScans) _rows.RemoveAt(_rows.Count - 1);
         ScansEmpty.Visibility = Visibility.Collapsed;
 
-        var status = e.Result switch
-        {
-            TypeResult.Typed => "كُتب",
-            TypeResult.Busy => "لم يُكتب: مفتاح مضغوط",
-            _ => "لم يُكتب",
-        };
         _session.Add(new ExportRow(code, e.At, via, e.Phone, status));
         if (_session.Count > LinkConfig.SessionScans) _session.RemoveAt(0);
         ExportButton.IsEnabled = true;
-        if (e.Result == TypeResult.Blocked) Notice(ReceiverErrors.TypingBlocked.Text);
+        if (ReceiverErrors.Of(e.Result) is { } error) Notice(error.Text);
     }
+
+    /// <summary>The scan's outcome in the list and in the export.</summary>
+    internal static string StatusText(TypeResult r) => r switch
+    {
+        TypeResult.Typed => "كُتب",
+        TypeResult.Busy => "لم يُكتب: مفتاح مضغوط",
+        TypeResult.OwnWindow => "لم يُكتب: نافذة باركود في المقدمة",
+        TypeResult.FocusChanged => "لم يكتمل: تغيّرت النافذة",
+        TypeResult.TooLong => "لم يُكتب: رمز طويل جداً",
+        _ => "لم يُكتب",
+    };
 
     private async Task LoadPairedPhonesAsync()
     {

@@ -107,7 +107,11 @@ internal sealed class BluetoothLink : IAsyncDisposable
         AppLog.Info("bt_connected");
 
         using var reader = new DataReader(socket.InputStream) { InputStreamOptions = InputStreamOptions.Partial };
-        var splitter = new ScanSplitter();
+        var splitter = new ScanSplitter(preview =>
+        {
+            AppLog.Warn("scan_too_long", new { code = ReceiverErrors.ScanTooLong.Code, via = LinkKind.Bluetooth.ToString() });
+            _queue.Report(preview, phone.Name, LinkKind.Bluetooth, TypeResult.TooLong);
+        });
         while (!ct.IsCancellationRequested)
         {
             // A scan without a line end (no suffix on the phone) is typed once nothing more arrives for 300 ms.
@@ -138,11 +142,19 @@ internal sealed class BluetoothLink : IAsyncDisposable
 }
 
 /// <summary>Cuts the phone's byte stream into scans: each ends after its "\n" (kept, it is the Enter). UTF-8 safe
-/// across chunks. Pure, for tests.</summary>
+/// across chunks. A scan over 4096 characters (as on Wi-Fi, "\n" included) is never typed, not even in pieces: it is
+/// reported once by its first characters (RCV-008) and the rest is dropped up to its line end. Pure, for tests.</summary>
 internal sealed class ScanSplitter
 {
     private readonly Decoder _utf8 = new UTF8Encoding(false).GetDecoder();
     private readonly StringBuilder _pending = new();
+    private readonly Action<string>? _tooLong;
+    private bool _dropping;
+
+    public ScanSplitter(Action<string>? tooLong = null) => _tooLong = tooLong;
+
+    /// <summary>The start of a refused scan, for the list on screen.</summary>
+    public static string Preview(string s) => s.Length <= 32 ? s : s[..32] + "…";
 
     public List<string> Add(byte[] bytes)
     {
@@ -151,8 +163,19 @@ internal sealed class ScanSplitter
         var done = new List<string>();
         foreach (var c in chars)
         {
+            if (_dropping)
+            {
+                if (c == '\n') _dropping = false;
+                continue;
+            }
             _pending.Append(c);
-            if (c == '\n' || _pending.Length >= LinkConfig.MaxScanLength)
+            if (_pending.Length > LinkConfig.MaxScanLength)
+            {
+                _tooLong?.Invoke(Preview(_pending.ToString()));
+                _pending.Clear();
+                _dropping = c != '\n';
+            }
+            else if (c == '\n')
             {
                 done.Add(_pending.ToString());
                 _pending.Clear();
@@ -161,9 +184,10 @@ internal sealed class ScanSplitter
         return done;
     }
 
-    /// <summary>What is left without a line end, or null.</summary>
+    /// <summary>What is left without a line end, or null. Nothing arriving for a while also ends a dropped scan.</summary>
     public string? Flush()
     {
+        _dropping = false;
         if (_pending.Length == 0) return null;
         var s = _pending.ToString();
         _pending.Clear();
