@@ -33,6 +33,7 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -228,7 +229,8 @@ fun DateRangePickerModal(
             }
         }
     ) {
-        DateRangePicker(dateRangePickerState)
+        // Shihab: Levantine month names in Arabic (the picker's own Arabic months are Egyptian)
+        DateRangePicker(dateRangePickerState, dateFormatter = remember { BarcodeDates.PickerFormatter() })
     }
 }
 
