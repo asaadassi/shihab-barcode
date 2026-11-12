@@ -281,6 +281,9 @@ open class PreferenceStore {
         // Shihab: EAN-13 (the personal number on sabr forms and cards) and QR (the PC pairing code) only: fewer
         // formats read faster and never mistake part of a barcode for another, shorter format.
         val CODE_TYPES = stringSetPreferencesKey("code_types") defaultsTo setOf("5", "8")
+        // Shihab: only a valid student number (13 digits with the EAN-13 check digit) or the PC pairing code is
+        // taken, whatever the code type: a QR code holding a link or anything else is ignored.
+        val STUDENT_NUMBERS_ONLY = booleanPreferencesKey("shihab_student_numbers_only") defaultsTo true
         val SCAN_REGEX = stringPreferencesKey("scan_regex") defaultsTo ""
         val RESTRICT_AREA = booleanPreferencesKey("restrict_area") defaultsTo true
         val FULL_INSIDE = booleanPreferencesKey("full_inside") defaultsTo true

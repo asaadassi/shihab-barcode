@@ -68,4 +68,6 @@
     <string name="shihab_pair_retry">إعادة المحاولة</string>
     <string name="shihab_pair_rescan">مسح رمز اقتران جديد</string>
     <string name="shihab_pair_manage">إدارة الاتصال بالحاسوب</string>
+    <string name="shihab_student_numbers_only">الأرقام الشخصية فقط</string>
+    <string name="shihab_student_numbers_only_desc">يأخذ الرقم الشخصي من 13 خانة (باركود أو QR) ورمز الاقتران بالحاسوب فقط، ويتجاهل أي رمز آخر</string>
 </resources>

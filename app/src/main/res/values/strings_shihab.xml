@@ -68,4 +68,6 @@
     <string name="shihab_pair_retry">Try again</string>
     <string name="shihab_pair_rescan">Scan a new pairing code</string>
     <string name="shihab_pair_manage">Manage the PC connection</string>
+    <string name="shihab_student_numbers_only">Student numbers only</string>
+    <string name="shihab_student_numbers_only_desc">Takes only a 13-digit student number (barcode or QR) and the PC pairing code; any other code is ignored</string>
 </resources>
